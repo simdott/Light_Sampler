@@ -1,0 +1,245 @@
+@prefix lv2:  <http://lv2plug.in/ns/lv2core#> .
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix atom: <http://lv2plug.in/ns/ext/atom#> .
+@prefix urid: <http://lv2plug.in/ns/ext/urid#> .
+@prefix doap: <http://usefulinc.com/ns/doap#> .
+@prefix units: <http://lv2plug.in/ns/extensions/units#> .
+@prefix pprops: <http://lv2plug.in/ns/ext/port-props#> .
+@prefix foaf: <http://xmlns.com/foaf/0.1/> .
+@prefix midi: <http://lv2plug.in/ns/ext/midi#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix patch: <http://lv2plug.in/ns/ext/patch#> .
+@prefix state: <http://lv2plug.in/ns/ext/state#> .
+@prefix work: <http://lv2plug.in/ns/ext/worker#> .
+@prefix log:  <http://lv2plug.in/ns/ext/log#> .
+@prefix param: <http://lv2plug.in/ns/ext/parameters#> .
+
+<urn:simdott:simondelaruotte>
+    a foaf:Person ;
+    foaf:name "Simon Delaruotte" ;
+    foaf:homepage <https://github.com/simdott/light_sampler> .
+
+<urn:simdott:light_sampler>
+    a lv2:Plugin ;
+    lv2:binary <light_sampler.so> ;
+    doap:name "Light Sampler" ;
+    doap:maintainer <urn:simdott:simondelaruotte> ;
+    doap:license <http://spdx.org/licenses/GPL-2.0-or-later> ;
+    doap:description "Dynamic sampler with envelope controls and humanization" ;
+    rdfs:label "Light Sampler" ;
+    rdfs:comment "Light Sampler v1.0.0" ;
+    lv2:requiredFeature urid:map ;  # ONLY URID map is strictly required
+    lv2:optionalFeature <http://lv2plug.in/ns/ext/worker#schedule> ,
+                        <http://lv2plug.in/ns/ext/state#loadDefaultState> ,
+                        lv2:hardRTCapable ,
+                        state:threadSafeRestore ;
+    lv2:extensionData <http://lv2plug.in/ns/ext/state#interface> ,
+                      <http://lv2plug.in/ns/ext/worker#interface> ;
+
+    patch:writable <urn:simdott:light_sampler#sample> ;
+    lv2:port [
+    a lv2:InputPort ,
+      atom:AtomPort ;
+    atom:bufferType atom:Sequence ;
+    atom:supports midi:MidiEvent ,
+                  patch:Message ;
+    lv2:designation lv2:control ;
+    lv2:index 0 ;
+    lv2:symbol "control_in" ;
+    lv2:name "Control Input" ;
+], [
+    a lv2:OutputPort ,
+      atom:AtomPort ;
+    atom:bufferType atom:Sequence ;
+    atom:supports patch:Message ;
+    lv2:designation lv2:control ;
+    lv2:index 1 ;
+    lv2:symbol "notify_out" ;
+    lv2:name "Notify Output" ;
+], [
+    a lv2:OutputPort ,
+      lv2:AudioPort ;
+    lv2:index 2 ;
+    lv2:symbol "audio_out_l" ;
+    lv2:name "Audio Output L" ;
+], [
+    a lv2:OutputPort ,
+      lv2:AudioPort ;
+    lv2:index 3 ;
+    lv2:symbol "audio_out_r" ;
+    lv2:name "Audio Output R" ;
+], [
+    a lv2:InputPort ,
+      lv2:ControlPort ;
+    lv2:index 4 ;
+    lv2:symbol "play_backward" ;
+    lv2:name "Play Backward" ;
+    lv2:default 0.0 ;
+    lv2:minimum 0.0 ;
+    lv2:maximum 1.0 ;
+    lv2:portProperty lv2:toggled ,
+                     lv2:integer ;
+    units:unit units:boolean ;
+    rdfs:comment "Play sample in reverse direction." ;
+], [
+    a lv2:InputPort ,
+      lv2:ControlPort ;
+    lv2:index 5 ;
+    lv2:symbol "humanize" ;
+    lv2:name "Humanize" ;
+    lv2:default 0.0 ;
+    lv2:minimum 0.0 ;
+    lv2:maximum 1.0 ;
+    lv2:portProperty lv2:toggled ,
+                     lv2:integer ;
+    units:unit units:boolean ;
+    rdfs:comment "Adds slight pitch and volume randomization." ;
+], [
+    a lv2:InputPort ,
+      lv2:ControlPort ;
+    lv2:index 6 ;
+    lv2:symbol "stereo" ;
+    lv2:name "Stereo" ;
+    lv2:default 0.0 ;
+    lv2:minimum 0.0 ;
+    lv2:maximum 1.0 ;
+    lv2:portProperty lv2:toggled ,
+                     lv2:integer ;
+    units:unit units:boolean ;
+    rdfs:comment "Stereo output (Off = Mono, On = Stereo)." ;
+], [
+    a lv2:InputPort ,
+      lv2:ControlPort ;
+    lv2:index 7 ;
+    lv2:symbol "midi_channel" ;
+    lv2:name "MIDI Channel" ;
+    lv2:default 1.0 ;
+    lv2:minimum 1.0 ;
+    lv2:maximum 16.0 ;
+    lv2:portProperty lv2:integer ;
+    lv2:scalePoint [ rdfs:label "1" ; rdf:value 1 ] ;
+    lv2:scalePoint [ rdfs:label "2" ; rdf:value 2 ] ;
+    lv2:scalePoint [ rdfs:label "3" ; rdf:value 3 ] ;
+    lv2:scalePoint [ rdfs:label "4" ; rdf:value 4 ] ;
+    lv2:scalePoint [ rdfs:label "5" ; rdf:value 5 ] ;
+    lv2:scalePoint [ rdfs:label "6" ; rdf:value 6 ] ;
+    lv2:scalePoint [ rdfs:label "7" ; rdf:value 7 ] ;
+    lv2:scalePoint [ rdfs:label "8" ; rdf:value 8 ] ;
+    lv2:scalePoint [ rdfs:label "9" ; rdf:value 9 ] ;
+    lv2:scalePoint [ rdfs:label "10" ; rdf:value 10 ] ;
+    lv2:scalePoint [ rdfs:label "11" ; rdf:value 11 ] ;
+    lv2:scalePoint [ rdfs:label "12" ; rdf:value 12 ] ;
+    lv2:scalePoint [ rdfs:label "13" ; rdf:value 13 ] ;
+    lv2:scalePoint [ rdfs:label "14" ; rdf:value 14 ] ;
+    lv2:scalePoint [ rdfs:label "15" ; rdf:value 15 ] ;
+    lv2:scalePoint [ rdfs:label "16" ; rdf:value 16 ] ;
+    rdfs:comment "MIDI channel on which the sample is played." ;
+], [
+    a lv2:InputPort ,
+      lv2:ControlPort ;
+    lv2:index 8 ;
+    lv2:symbol "midi_note" ;
+    lv2:name "MIDI Note" ;
+    lv2:default 60.0 ;
+    lv2:minimum 0.0 ;
+    lv2:maximum 127.0 ;
+    lv2:portProperty lv2:integer ;
+    units:unit units:midiNote ;
+    rdfs:comment "MIDI note number to trigger sample." ;
+], [
+    a lv2:InputPort ,
+      lv2:ControlPort ;
+    lv2:index 9 ;
+    lv2:symbol "pitch_shift" ;
+    lv2:name "Pitch Shift" ;
+    lv2:default 0.0 ;
+    lv2:minimum -12.0 ;
+    lv2:maximum 12.0 ;
+    rdfs:comment "Pitch shift in semitones (-12 to +12). Positive values transpose up, negative transpose down." ;
+], [
+    a lv2:InputPort ,
+      lv2:ControlPort ;
+    lv2:index 10 ;
+    lv2:symbol "voice_mode" ;
+    lv2:name "Voices" ;
+    lv2:default 0.0 ;
+    lv2:minimum 0.0 ;
+    lv2:maximum 1.0 ;
+    lv2:portProperty lv2:integer ;
+    lv2:portProperty lv2:enumeration ;
+    lv2:scalePoint [ rdfs:label "1 Voice"; rdf:value 0.0 ] ;
+    lv2:scalePoint [ rdfs:label "2 Voices"; rdf:value 1.0 ] ;
+    rdfs:comment "One or two simultaneous voices." ;
+], [
+    a lv2:InputPort ,
+      lv2:ControlPort ;
+    lv2:index 11 ;
+    lv2:symbol "attack" ;
+    lv2:name "Attack" ;
+    lv2:default 6.0 ;
+    lv2:minimum 0.0 ;
+    lv2:maximum 500.0 ;
+    units:unit units:ms ;
+    rdfs:comment "Rise time from silence to peak volume." ;
+], [
+    a lv2:InputPort ,
+      lv2:ControlPort ;
+    lv2:index 12 ;                    
+    lv2:symbol "hold" ;
+    lv2:name "Hold" ;
+    lv2:default 20.0 ;               
+    lv2:minimum 0.0 ;
+    lv2:maximum 1000.0 ;
+    units:unit units:ms ;
+    rdfs:comment "Duration at peak level before decay begins." ;
+], [
+    a lv2:InputPort ,
+      lv2:ControlPort ;
+    lv2:index 13 ;                    
+    lv2:symbol "decay" ;
+    lv2:name "Decay" ;
+    lv2:default 20.0 ;               
+    lv2:minimum 0.0 ;
+    lv2:maximum 1000.0 ;
+    units:unit units:ms ;
+    rdfs:comment "Fall time from peak to sustain level." ;
+], [
+    a lv2:InputPort ,
+      lv2:ControlPort ;
+    lv2:index 14 ;                    
+    lv2:symbol "sustain" ;
+    lv2:name "Sustain" ;
+    lv2:default 75.0 ;               
+    lv2:minimum 0.0 ;
+    lv2:maximum 100.0 ;
+    units:unit units:pc ;
+    rdfs:comment "Level maintained while note continues." ;
+], [
+    a lv2:InputPort ,
+      lv2:ControlPort ;
+    lv2:index 15 ;
+    lv2:symbol "release" ;
+    lv2:name "Release" ;
+    lv2:default 10.0 ;
+    lv2:minimum 0.0 ;
+    lv2:maximum 1000.0 ;
+    units:unit units:ms ;
+    rdfs:comment "Time from sustain to silence after note-off." ;
+], [
+    a lv2:InputPort ,
+      lv2:ControlPort ;
+    lv2:index 16 ;
+    lv2:symbol "volume" ;
+    lv2:name "Volume" ;
+    lv2:default 100.0 ;
+    lv2:minimum 0.0 ;
+    lv2:maximum 150.0 ;
+    units:unit units:pc ;
+    rdfs:comment "Output volume (percentage). Values above 100 add gain." ;
+] .
+
+<urn:simdott:light_sampler#sample>
+    a lv2:Parameter ;
+    rdfs:label "Sample" ;
+    rdfs:range atom:Path .
