@@ -107,7 +107,7 @@ typedef enum {
     PITCH_SHIFT  = 9,    
     VOICE_MODE   = 10,
     ATTACK       = 11,
-    HOLD         = 12,    /* NEW: Hold time in ms */
+    HOLD         = 12,    
     DECAY        = 13,
     SUSTAIN      = 14,
     RELEASE      = 15,
@@ -127,12 +127,12 @@ typedef struct {
     bool       play;
     float      envelope;
     float      attack_rate;
-    float      hold_frames;        /* NEW */
+    float      hold_frames;      
     float      decay_rate;
     float      sustain_level;
     float      release_rate;
     float      current_attack_rate;
-    uint32_t   current_hold_frames; /* NEW */
+    uint32_t   current_hold_frames; 
     float      current_decay_rate;
     float      current_sustain_level;
     float      current_release_rate;
@@ -141,8 +141,8 @@ typedef struct {
     float      pitch_shift_value;
     float      humanize_offset;
     float      humanize_volume;
-    uint32_t   hold_counter;        /* NEW */
-    int        envelope_state;      /* 0:idle,1:attack,2:hold,3:decay,4:release */
+    uint32_t   hold_counter;       
+    int        envelope_state;     
 } Voice;
 
 typedef struct {
@@ -163,7 +163,7 @@ typedef struct {
     const float*             pitch_shift;
     const float*             voice_mode;
     const float*             attack;
-    const float*             hold;            /* NEW: Hold time in ms */
+    const float*             hold;           
     const float*             decay;
     const float*             sustain;
     const float*             release;
