@@ -960,15 +960,8 @@ static LV2_State_Status restore(LV2_Handle instance,
     const char* apath = (const char*)value;
     char* path = paths->absolute_path(paths->handle, apath);
     
-    if (!self->activated || !schedule) {
-        Sample* sample = load_sample(&self->logger, path);
-        if (sample) {
-            free_sample(self, self->sample);
-            self->sample = sample;
-            self->sample_changed = true;
-            self->sample_rate_ratio = (float)self->host_rate / (float)sample->info.samplerate;
-        }
-    } else {
+    // Always use worker if available, never load directly
+    if (schedule) {
         LV2_Atom_Forge forge;
         LV2_Atom* buf = (LV2_Atom*)calloc(1, strlen(path) + 128);
         lv2_atom_forge_init(&forge, self->map);
@@ -978,6 +971,15 @@ static LV2_State_Status restore(LV2_Handle instance,
         const uint32_t msg_size = lv2_atom_pad_size(buf->size);
         schedule->schedule_work(self->schedule->handle, msg_size, buf + 1);
         free(buf);
+    } else {
+        // Fallback to direct load only if no worker
+        Sample* sample = load_sample(&self->logger, path);
+        if (sample) {
+            free_sample(self, self->sample);
+            self->sample = sample;
+            self->sample_changed = true;
+            self->sample_rate_ratio = (float)self->host_rate / (float)sample->info.samplerate;
+        }
     }
     
     free(path);
