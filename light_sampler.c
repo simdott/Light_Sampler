@@ -487,18 +487,25 @@ static void handle_event(LightSampler* self, LV2_Atom_Event* ev) {
         const uint8_t status = msg[0] & 0xF0;
         const uint8_t note = msg[1];
         const uint8_t vel = msg[2];
-                
+        
         if (!should_process_message(self, msg[0])) {
             return;
         }
         
         if (status == LV2_MIDI_MSG_NOTE_ON && vel > 0) {
-    if (ev->time.frames == self->last_note_frame && note == self->last_note) {
-        return;  // Duplicate event
-    }
-    self->last_note = note;
-    self->last_note_frame = ev->time.frames;
-      
+            int target_note = (int)*(self->midi_note);
+            if (target_note < 0) target_note = 0;
+            if (target_note > 127) target_note = 127;
+            if (note != target_note) {
+                return;
+            }
+            
+            if (ev->time.frames == self->last_note_frame && note == self->last_note) {
+                return;
+            }
+            self->last_note = note;
+            self->last_note_frame = ev->time.frames;
+            
             bool dual_mode = self->voice_mode && (*(self->voice_mode) > 0.5f);
             
             if (dual_mode) {
@@ -531,7 +538,6 @@ static void handle_event(LightSampler* self, LV2_Atom_Event* ev) {
                     self->voice1.envelope_state = 3;
                 }
             }
-            
         } else if (status == LV2_MIDI_MSG_NOTE_OFF || (status == LV2_MIDI_MSG_NOTE_ON && vel == 0)) {
             int target_note = (int)*(self->midi_note);
             if (target_note < 0) target_note = 0;
@@ -542,8 +548,7 @@ static void handle_event(LightSampler* self, LV2_Atom_Event* ev) {
                 stop_voice(&self->voice1, note);
             }
         }
-    } 
-    else if (lv2_atom_forge_is_object_type(&self->forge, ev->body.type)) {
+    } else if (lv2_atom_forge_is_object_type(&self->forge, ev->body.type)) {
         const LV2_Atom_Object* obj = (const LV2_Atom_Object*)&ev->body;
         
         if (obj->body.otype == self->uris.patch_Set) {
