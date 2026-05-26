@@ -127,7 +127,7 @@ typedef struct {
     bool       play;
     float      envelope;
     float      attack_rate;
-    float      hold_frames;      
+    float      hold_frames;        
     float      decay_rate;
     float      sustain_level;
     float      release_rate;
@@ -141,8 +141,8 @@ typedef struct {
     float      pitch_shift_value;
     float      humanize_offset;
     float      humanize_volume;
-    uint32_t   hold_counter;       
-    int        envelope_state;     
+    uint32_t   hold_counter;        
+    int        envelope_state;      
 } Voice;
 
 typedef struct {
@@ -163,7 +163,7 @@ typedef struct {
     const float*             pitch_shift;
     const float*             voice_mode;
     const float*             attack;
-    const float*             hold;           
+    const float*             hold;            
     const float*             decay;
     const float*             sustain;
     const float*             release;
@@ -184,6 +184,8 @@ typedef struct {
     Voice      voice0;
     Voice      voice1;
     bool       active_voice_count;
+    uint8_t    last_note;
+    uint64_t   last_note_frame;
     
     uint32_t   random_state;
     uint32_t   host_rate;
@@ -400,6 +402,11 @@ static LV2_Worker_Status work_response(LV2_Handle instance, uint32_t size, const
         write_set_file(&self->forge, &self->uris, new_sample->path, new_sample->path_len);
     }
     
+    self->voice0.play = false;
+    self->voice0.envelope_state = 0;
+    self->voice1.play = false;
+    self->voice1.envelope_state = 0;
+    
     if (old_sample) {
         SampleMessage msg = {{sizeof(Sample*), self->uris.ls_freeSample}, old_sample};
         if (self->schedule) {
@@ -466,14 +473,12 @@ static void start_voice(LightSampler* self, Voice* v, uint8_t note, uint8_t vel)
     v->current_release_rate = v->release_rate;
 }
 
-/* Update stop_voice */
 static void stop_voice(Voice* v, uint8_t note) {
     if (note == v->current_note && (v->envelope_state == 1 || v->envelope_state == 2 || v->envelope_state == 3)) {
         v->envelope_state = 4;
     }
 }
 
-/* Event handling */
 static void handle_event(LightSampler* self, LV2_Atom_Event* ev) {
     if (!self) return;
     
@@ -488,14 +493,12 @@ static void handle_event(LightSampler* self, LV2_Atom_Event* ev) {
         }
         
         if (status == LV2_MIDI_MSG_NOTE_ON && vel > 0) {
-            int target_note = (int)*(self->midi_note);
-            if (target_note < 0) target_note = 0;
-            if (target_note > 127) target_note = 127;
-                        
-            if (note != target_note) {
-                return;
-            }
-            
+    if (ev->time.frames == self->last_note_frame && note == self->last_note) {
+        return;  // Duplicate event
+    }
+    self->last_note = note;
+    self->last_note_frame = ev->time.frames;
+      
             bool dual_mode = self->voice_mode && (*(self->voice_mode) > 0.5f);
             
             if (dual_mode) {
@@ -569,7 +572,10 @@ static void handle_event(LightSampler* self, LV2_Atom_Event* ev) {
 static void render_voice(LightSampler* self, Voice* v, uint32_t start, uint32_t end,
                          float* out_l, float* out_r, bool stereo_mode, float volume) {
     /* Fast path for inactive voices */
-    if (!v->play && v->envelope_state == 0) return;
+    if (!v->play && v->envelope_state == 0) {
+        v->envelope = 0.0f; 
+        return;
+    }
     
     /* These checks now only happen for active voices */
     if (!self->sample || !self->sample->data || self->sample->info.frames == 0) return;
@@ -742,7 +748,6 @@ static LV2_Handle instantiate(const LV2_Descriptor* descriptor,
     }
     
     if (!self->map) {
-        fprintf(stderr, "Light Sampler: Host didn't provide LV2_URID__map feature\n");
         free(self);
         return NULL;
     }
@@ -766,6 +771,8 @@ static LV2_Handle instantiate(const LV2_Descriptor* descriptor,
     
     init_voice(&self->voice0);
     init_voice(&self->voice1);
+    self->last_note = 0;
+    self->last_note_frame = 0;
     
     self->control_port = NULL;
     self->notify_port = NULL;
@@ -790,8 +797,6 @@ static LV2_Handle instantiate(const LV2_Descriptor* descriptor,
     self->sample_changed = false;
     self->frame_offset = 0;
     self->active_voice_count = 0;
-    
-    fprintf(stderr, "Light Sampler: Successfully instantiated at %.0f Hz\n", rate);
     
     return (LV2_Handle)self;
 }
@@ -823,6 +828,14 @@ static void activate(LV2_Handle instance) {
     LightSampler* self = (LightSampler*)instance;
     self->activated = true;
     update_envelope_rates(self);
+    
+    // Force clean voice state on activation
+    init_voice(&self->voice0);
+    init_voice(&self->voice1);
+    self->voice0.play = false;
+    self->voice0.envelope_state = 0;
+    self->voice1.play = false;
+    self->voice1.envelope_state = 0;
 }
 
 static void run(LV2_Handle instance, uint32_t sample_count) {
@@ -863,8 +876,19 @@ static void run(LV2_Handle instance, uint32_t sample_count) {
             }
         }
         
+        if (self->sample_changed) {
+    // Sample just loaded, ensure voices are clean
+    self->voice0.play = false;
+    self->voice0.envelope_state = 0;
+    self->voice1.play = false;
+    self->voice1.envelope_state = 0;
+    self->sample_changed = false;
+}
+        
         self->frame_offset = 0;
         uint32_t event_count = 0;
+        
+        self->last_note_frame = UINT64_MAX;
         
         LV2_ATOM_SEQUENCE_FOREACH(self->control_port, ev) {
             event_count++;
