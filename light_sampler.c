@@ -576,71 +576,60 @@ static void handle_event(LightSampler* self, LV2_Atom_Event* ev) {
 
 static void render_voice(LightSampler* self, Voice* v, uint32_t start, uint32_t end,
                          float* out_l, float* out_r, bool stereo_mode, float volume) {
-    /* Fast path for inactive voices */
     if (!v->play && v->envelope_state == 0) {
-        v->envelope = 0.0f; 
+        v->envelope = 0.0f;
         return;
     }
     
-    /* These checks now only happen for active voices */
     if (!self->sample || !self->sample->data || self->sample->info.frames == 0) return;
     
     uint32_t total_frames = self->sample->info.frames;
     uint32_t channels = self->sample->info.channels;
-    uint32_t block_frames = end - start;
     
     float final_volume = volume * v->humanize_volume * v->velocity_gain;
-    float envelope = v->envelope;
     
-    /* Calculate envelope once per block */
-    if (v->envelope_state != 0) {
+    for (uint32_t i = start; i < end; i++) {
+        /* Per-sample envelope update */
         if (v->envelope_state == 1) { /* Attack */
-            float attack_factor = powf(1.0f - v->current_attack_rate, (float)block_frames);
             float target = 1.0f;
-            envelope = target - (target - envelope) * attack_factor;
-            if (envelope >= 0.999f) {
-                envelope = 1.0f;
+            v->envelope += (target - v->envelope) * v->current_attack_rate;
+            if (v->envelope >= 0.999f) {
+                v->envelope = 1.0f;
                 if (v->current_hold_frames > 0) {
-                    v->envelope_state = 2; /* Hold */
+                    v->envelope_state = 2;
                     v->hold_counter = v->current_hold_frames;
                 } else {
-                    v->envelope_state = 3; /* Decay */
+                    v->envelope_state = 3;
                 }
             }
         }
         else if (v->envelope_state == 2) { /* Hold */
-            if (v->hold_counter > block_frames) {
-                v->hold_counter -= block_frames;
+            if (v->hold_counter > 0) {
+                v->hold_counter--;
             } else {
-                v->envelope_state = 3; /* Decay */
-                v->hold_counter = 0;
+                v->envelope_state = 3;
             }
         }
         else if (v->envelope_state == 3) { /* Decay */
-            float decay_factor = powf(1.0f - v->current_decay_rate, (float)block_frames);
-            envelope = v->current_sustain_level + (envelope - v->current_sustain_level) * decay_factor;
-            if (envelope <= v->current_sustain_level + 0.001f) {
-                envelope = v->current_sustain_level;
+            float target = v->current_sustain_level;
+            v->envelope += (target - v->envelope) * v->current_decay_rate;
+            if (v->envelope <= target + 1e-6f) {
+                v->envelope = target;
             }
         }
         else if (v->envelope_state == 4) { /* Release */
-            float release_factor = powf(1.0f - v->current_release_rate, (float)block_frames);
-            envelope = envelope * release_factor;
-            if (envelope < 0.001f) {
-                envelope = 0.0f;
+            v->envelope *= (1.0f - v->current_release_rate);
+            if (v->envelope < 1e-6f) {
+                v->envelope = 0.0f;
                 v->play = false;
                 v->envelope_state = 0;
-                v->envelope = 0.0f;
                 return;
             }
         }
-        v->envelope = envelope;
-    }
-    
-    float final_gain = envelope * final_volume;
-    
-    /* Sample processing loop */
-    for (uint32_t i = start; i < end; i++) {
+        
+        float final_gain = v->envelope * final_volume;
+        
+        /* Position bounds check */
         if (v->gain > 0 && v->position >= total_frames) {
             v->position = (float)(total_frames - 1);
             if (v->envelope_state != 4) {
